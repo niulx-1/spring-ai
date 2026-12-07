@@ -23,6 +23,7 @@
     <modules>
         <module>langchain4j</module>
         <module>springai</module>
+        <module>functioncall</module>
     </modules>
     <scm>
         <connection/>
