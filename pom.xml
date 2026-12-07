@@ -24,6 +24,9 @@
         <module>langchain4j</module>
         <module>springai</module>
         <module>functioncall</module>
+        <module>mcp-sever-stdio</module>
+        <module>mcp-sever-sse</module>
+        <module>mcp-server-streamable</module>
     </modules>
     <scm>
         <connection/>
