@@ -29,6 +29,7 @@
         <module>mcp-server-streamable</module>
         <module>agentscope</module>
         <module>mcp-client</module>
+        <module>rag</module>
     </modules>
     <scm>
         <connection/>

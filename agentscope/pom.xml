@@ -73,6 +73,12 @@
             <version>1.0.12</version>
         </dependency>
 
+        <dependency>
+            <groupId>com.openai</groupId>
+            <artifactId>openai-java</artifactId>
+            <version>4.119.0</version>
+        </dependency>
+
     </dependencies>
 
 </project>

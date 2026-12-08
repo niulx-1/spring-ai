@@ -77,7 +77,7 @@ public class FullMemoryDemo {
             // ...用户输入循环...
             Msg userMsg = Msg.builder()
                     .role(MsgRole.USER)
-                    .content(TextBlock.builder().text("...").build())
+                    .content(TextBlock.builder().text("介绍下java").build())
                     .build();
             Msg response = agent.call(userMsg).block();
             agent.saveTo(session, sessionId);  // 保存短期记忆 + 工具状态
