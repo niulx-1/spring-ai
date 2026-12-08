@@ -27,6 +27,8 @@
         <module>mcp-sever-stdio</module>
         <module>mcp-sever-sse</module>
         <module>mcp-server-streamable</module>
+        <module>agentscope</module>
+        <module>mcp-client</module>
     </modules>
     <scm>
         <connection/>
@@ -40,6 +42,9 @@
         <qwen.version>2.18.2</qwen.version>
         <common.version>3.18.0</common.version>
         <guava.version>26.0-jre</guava.version>
+        <api.key>sk-opay-cETaCDjSZsQd~RwOtMZiiNjJh2fvPm~u65I58i9BmqGgpLTiNiMfBNI0w9$m3An1</api.key>
+        <base.url>https://routers.opays.ai/api/v0/llm/</base.url>
+        <api.model>gpt-6.1-sol</api.model>
     </properties>
     <dependencies>
 
@@ -76,6 +81,12 @@
 
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
