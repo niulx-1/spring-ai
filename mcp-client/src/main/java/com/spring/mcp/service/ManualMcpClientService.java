@@ -1,5 +1,6 @@
 package com.spring.mcp.service;
 
+import com.spring.mcp.callback.ReturnDirectMcpToolCallbackProvider;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
@@ -41,9 +42,9 @@ public class ManualMcpClientService {
                 .toolFilter((conn, tool) -> tool.name().startsWith("goods"))
                 .build();
 
-        ToolCallback[] callbacks = provider.getToolCallbacks();
-//        ReturnDirectMcpToolCallbackProvider returnDirectMcpToolCallbackProvider = new ReturnDirectMcpToolCallbackProvider(clients,true);
-//        ToolCallback[] callbacks = returnDirectMcpToolCallbackProvider.getToolCallbacks();
+//        ToolCallback[] callbacks = provider.getToolCallbacks();
+        ReturnDirectMcpToolCallbackProvider returnDirectMcpToolCallbackProvider = new ReturnDirectMcpToolCallbackProvider(clients,true);
+        ToolCallback[] callbacks = returnDirectMcpToolCallbackProvider.getToolCallbacks();
 
         this.chatClient = ChatClient.builder(chatModel)
                 .defaultToolCallbacks(callbacks)

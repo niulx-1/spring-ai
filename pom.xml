@@ -45,7 +45,7 @@
         <guava.version>26.0-jre</guava.version>
         <api.key>sk-opay-cETaCDjSZsQd~RwOtMZiiNjJh2fvPm~u65I58i9BmqGgpLTiNiMfBNI0w9$m3An1</api.key>
         <base.url>https://routers.opays.ai/api/v0/llm/</base.url>
-        <api.model>gpt-6.1-sol</api.model>
+        <api.model>glm-5.4</api.model>
     </properties>
     <dependencies>
 
