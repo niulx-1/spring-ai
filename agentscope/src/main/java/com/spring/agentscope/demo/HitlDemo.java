@@ -59,7 +59,7 @@ public class HitlDemo {
                 .model(OpenAIChatModel.builder()
                         .apiKey("sk-opay-cETaCDjSZsQd~RwOtMZiiNjJh2fvPm~u65I58i9BmqGgpLTiNiMfBNI0w9$m3An1")
                         .baseUrl("https://routers.opays.ai/api/v0/llm/")
-                        .modelName("gpt-6.1-sol")
+                        .modelName("glm-5.4")
                         .formatter(new OpenAIChatFormatter()).build())
                 .toolkit(toolkit)
                 .memory(new InMemoryMemory())

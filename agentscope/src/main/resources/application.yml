@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: agentscope
+server:
+  port: 8083
+
+
+agentscope:
+  agent:
+    enabled: true
+  model:
+    provider: openai
+
+  openai:
+    enabled: true
+    api-key: @api.key@
+    model-name: @api.model@
+    baseUrl: @base.url@
+    stream: true

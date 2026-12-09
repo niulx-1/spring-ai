@@ -26,13 +26,13 @@ public class FullMemoryDemo {
         OpenAIChatModel chatModel = OpenAIChatModel.builder()
                 .apiKey("sk-opay-cETaCDjSZsQd~RwOtMZiiNjJh2fvPm~u65I58i9BmqGgpLTiNiMfBNI0w9$m3An1")
                 .baseUrl("https://routers.opays.ai/api/v0/llm/")
-                .modelName("gpt-6.1-sol")
+                .modelName("glm-5.4")
                 .stream(true)
                 .formatter(new OpenAIChatFormatter()).build();
 
         // 1. 长期记忆：跨会话语义检索
         BailianLongTermMemory longTermMemory = BailianLongTermMemory.builder()
-                .userId("hollis666")           // 关键：每个用户一个隔离的记忆空间
+                .userId("niulx")           // 关键：每个用户一个隔离的记忆空间
                 .apiKey("sk-dcebc45c03b04c6e85391abb2264e594")
                 .memoryLibraryId("8553b56bbeb9451295e49a09d8c26ee3")
                 .build();

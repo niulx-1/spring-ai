@@ -1,6 +1,5 @@
 package com.spring.agentscope.controller;
 
-import com.alibaba.fastjson2.JSON;
 import com.spring.agentscope.tools.SimpleTools;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.agent.EventType;
