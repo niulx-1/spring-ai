@@ -40,8 +40,9 @@ public class FullMemoryDemo {
         // 2. 短期记忆：AutoContextMemory（自动上下文压缩）
         // 当短期消息超过 token 上限时，自动总结早期消息以节省 token
         AutoContextConfig autoContextConfig = AutoContextConfig.builder()
-                .tokenRatio(0.1)        // 触发压缩的阈值比例
+                .tokenRatio(0.8)        // 触发压缩的阈值比例
                 .lastKeep(20)            // 最近保留的消息数
+                .msgThreshold(50)      // 触发压缩的消息数量
                 .build();
         AutoContextMemory memory = new AutoContextMemory(autoContextConfig, chatModel);
 

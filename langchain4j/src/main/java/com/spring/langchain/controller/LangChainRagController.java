@@ -51,10 +51,10 @@ public class LangChainRagController {
         List<TextSegment> textSegments = splitter.split(document);
 
         OpenAiEmbeddingModel embeddingModel = OpenAiEmbeddingModel.builder()
-                .modelName("text-embedding-v4")  // 阿里云 DashScope 的 embedding 模型名称
+                .modelName("jina-embeddings-v3")// 阿里云 DashScope 的 embedding 模型名称
+                .baseUrl("https://routers.opays.ai/api/v0/llm/")
                 .dimensions(768)  // text-embedding-v4 支持 768 维度
-                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
-                .apiKey("改成你自己的key").build();
+                .apiKey("sk-opay-cETaCDjSZsQd~RwOtMZiiNjJh2fvPm~u65I58i9BmqGgpLTiNiMfBNI0w9$m3An1").build();
 
         //3.生成embedding
         List<Embedding> allEmbeddings = new ArrayList<>();
@@ -122,12 +122,12 @@ public class LangChainRagController {
 
         // 1. 配置 Embedding 模型
         OpenAiEmbeddingModel embeddingModel = OpenAiEmbeddingModel.builder()
-                .modelName("text-embedding-v3")
-                .dimensions(768)
-                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
+                .modelName("jina-embeddings-v3")// 阿里云 DashScope 的 embedding 模型名称
+                .baseUrl("https://routers.opays.ai/api/v0/llm/")
+                .dimensions(768)  // text-embedding-v4 支持 768 维度
                 .maxSegmentsPerBatch(9)
-                .apiKey("sk-0227f9a97bef4f2c8fc899d82831aa25")
-                .build();
+                .apiKey("sk-opay-cETaCDjSZsQd~RwOtMZiiNjJh2fvPm~u65I58i9BmqGgpLTiNiMfBNI0w9$m3An1").build();
+
 
         // 2. 加载文档并生成 Embeddings
         InMemoryEmbeddingStore<TextSegment> embeddingStore = new InMemoryEmbeddingStore<>();

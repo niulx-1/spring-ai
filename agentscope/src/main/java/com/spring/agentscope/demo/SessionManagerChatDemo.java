@@ -1,7 +1,6 @@
 package com.spring.agentscope.demo;
 
 import io.agentscope.core.ReActAgent;
-import io.agentscope.core.formatter.openai.OpenAIChatFormatter;
 import io.agentscope.core.memory.InMemoryMemory;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
