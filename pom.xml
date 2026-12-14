@@ -31,6 +31,7 @@
         <module>mcp-client</module>
         <module>rag</module>
         <module>general-agent</module>
+        <module>agentscope2</module>
     </modules>
     <scm>
         <connection/>
