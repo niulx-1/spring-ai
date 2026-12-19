@@ -36,7 +36,7 @@ public class WorkspaceDemo {
 
         Msg reply = agent.call(
                 new UserMessage("你好，我饿了"),
-                RuntimeContext.builder().userId("Hollis").sessionId("s1").build()
+                RuntimeContext.builder().userId("niulx").sessionId("s1").build()
         ).block();
 
         System.out.println(reply.getTextContent());
