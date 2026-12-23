@@ -32,6 +32,7 @@
         <module>rag</module>
         <module>general-agent</module>
         <module>agentscope2</module>
+        <module>dudu-agent</module>
     </modules>
     <scm>
         <connection/>
