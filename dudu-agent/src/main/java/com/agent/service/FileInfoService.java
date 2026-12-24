@@ -2,7 +2,7 @@ package com.agent.service;
 
 
 import com.agent.entity.AiFileInfo;
-import com.agent.entity.record.FileInfo;
+import com.agent.entity.FileInfo;
 
 import java.util.List;
 

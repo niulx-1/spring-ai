@@ -1,7 +1,7 @@
 package com.agent.agent.deepresearch;
 
 import com.agent.entity.record.AgentState;
-import com.agent.entity.record.RoundMode;
+import com.agent.enums.RoundMode;
 import com.agent.entity.record.SearchResult;
 import com.agent.entity.record.SimpleReactResult;
 import com.agent.prompts.PlanExecutePrompts;
@@ -21,7 +21,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
@@ -111,9 +111,10 @@ public class SimpleReactAgent {
 
     private void initChatClient() {
         try {
-            ToolCallingChatOptions toolOptions = ToolCallingChatOptions.builder()
+            OpenAiChatOptions toolOptions = OpenAiChatOptions.builder()
                     .toolCallbacks(tools)
                     .internalToolExecutionEnabled(false)
+                    .parallelToolCalls(false)
                     .build();
 
             ChatClient.Builder builder = ChatClient.builder(chatModel);

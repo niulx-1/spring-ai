@@ -3,6 +3,8 @@ package com.agent.agent.ppt;
 import com.agent.entity.AiPptInst;
 import com.agent.entity.record.PptIntentResult;
 import com.agent.enums.PptInstStatus;
+import com.agent.enums.PptIntent;
+import com.agent.prompts.PptBuilderPrompts;
 import com.agent.service.AiPptInstService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -43,7 +45,7 @@ public class PptIntentRecognizer {
             return new PptIntentResult(PptIntent.CREATE_PPT, "会话中无PPT实例，默认新建");
         }
 
-        PptInstStatus status = latestInst.getStatusEnum();
+        PptInstStatus status = PptInstStatus.fromCode(latestInst.getStatus());
         String errorMsg = latestInst.getErrorMsg();
 
         // 检查是否需要断点重连
@@ -111,8 +113,7 @@ public class PptIntentRecognizer {
                     .content();
 
             log.info("LLM意图识别响应: {}", response);
-            PptIntentResult result = converter.convert(response);
-            return result;
+            return converter.convert(response);
         } catch (Exception e) {
             log.error("解析意图识别结果失败", e);
             return new PptIntentResult(PptIntent.CREATE_PPT, "意图识别失败，默认新建");

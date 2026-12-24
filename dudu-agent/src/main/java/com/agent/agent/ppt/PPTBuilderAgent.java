@@ -1,12 +1,21 @@
 package com.agent.agent.ppt;
 
 import com.agent.agent.BaseAgent;
+import com.agent.agent.ppt.strategy.PptStateStrategyContext;
+import com.agent.agent.ppt.strategy.PptStateStrategyFactory;
+import com.agent.entity.AiPptInst;
+import com.agent.entity.AiSession;
+import com.agent.entity.record.PptIntentResult;
+import com.agent.entity.vo.SaveQuestionRequest;
 import com.agent.entity.vo.UpdateAnswerRequest;
+import com.agent.enums.PptInstStatus;
 import com.agent.service.AgentTaskManager;
 import com.agent.service.AiPptInstService;
 import com.agent.service.AiPptTemplateService;
 import com.agent.service.AiSessionService;
+import com.agent.service.ImageGenerationService;
 import com.agent.service.MinioService;
+import com.agent.service.PptPythonRenderService;
 import com.agent.utils.AppContextClient;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -99,7 +108,7 @@ public class PPTBuilderAgent extends BaseAgent {
 
             // 1. 意图识别
             PptIntentResult intentResult = intentRecognizer.recognize(conversationId, query);
-            log.info("意图识别结果: intent={}, reason={}", intentResult.getIntent(), intentResult.getReason());
+            log.info("意图识别结果: intent={}, reason={}", intentResult.intent(), intentResult.reason());
 
             // 2. 保存对话
             if (sessionService != null) {
@@ -114,7 +123,7 @@ public class PPTBuilderAgent extends BaseAgent {
             }
 
             // 3. 根据意图路由
-            switch (intentResult.getIntent()) {
+            switch (intentResult.intent()) {
                 case CREATE_PPT -> handleCreateIntent(conversationId, query, sink, thinkingBuffer);
                 case MODIFY_PPT -> handleModifyIntent(conversationId, query, sink, thinkingBuffer);
                 case RESUME_PPT -> handleResumeIntent(conversationId, query, sink, thinkingBuffer);
@@ -150,7 +159,7 @@ public class PPTBuilderAgent extends BaseAgent {
                     log.info("思考过程: {}", thinkingBuffer);
 
                     // 保存结果到会话
-                    if (sessionService != null && currentSessionId != null && finalAnswerBuffer.length() > 0) {
+                    if (sessionService != null && currentSessionId != null && !finalAnswerBuffer.isEmpty()) {
                         UpdateAnswerRequest request = UpdateAnswerRequest.builder()
                                 .id(currentSessionId)
                                 .answer(finalAnswerBuffer.toString())
@@ -250,7 +259,7 @@ public class PPTBuilderAgent extends BaseAgent {
             return;
         }
 
-        PptInstStatus status = inst.getStatusEnum();
+        PptInstStatus status = PptInstStatus.fromCode(inst.getStatus());
 
         // 如果已经是SUCCESS状态，询问用户是否要修改
         if (status == PptInstStatus.SUCCESS) {

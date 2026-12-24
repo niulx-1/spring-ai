@@ -1,4 +1,4 @@
-package com.agent.entity.record;
+package com.agent.entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

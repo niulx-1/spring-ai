@@ -1,6 +1,6 @@
 package com.agent.tool;
 
-import com.agent.entity.record.FileInfo;
+import com.agent.entity.FileInfo;
 import com.agent.service.EmbeddingService;
 import com.agent.service.FileManageService;
 import lombok.extern.slf4j.Slf4j;

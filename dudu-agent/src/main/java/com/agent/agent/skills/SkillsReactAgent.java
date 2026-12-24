@@ -4,6 +4,17 @@ package com.agent.agent.skills;
 import com.agent.agent.BaseAgent;
 import com.agent.context.ContextCompactor;
 import com.agent.context.ContextPolicy;
+import com.agent.entity.AiSession;
+import com.agent.entity.event.AgentStreamEvent;
+import com.agent.entity.record.RoundState;
+import com.agent.entity.record.ToolRecord;
+import com.agent.entity.vo.SaveQuestionRequest;
+import com.agent.entity.vo.UpdateAnswerRequest;
+import com.agent.enums.RoundMode;
+import com.agent.prompts.ReactAgentPrompts;
+import com.agent.service.AgentTaskManager;
+import com.agent.service.AiSessionService;
+import com.agent.utils.ThinkTagParser;
 import com.alibaba.fastjson2.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -17,7 +28,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
@@ -85,9 +96,10 @@ public class SkillsReactAgent extends BaseAgent {
 
     private void initChatClient() {
         try {
-            ToolCallingChatOptions toolOptions = ToolCallingChatOptions.builder()
+            OpenAiChatOptions toolOptions = OpenAiChatOptions.builder()
                     .toolCallbacks(tools)
                     .internalToolExecutionEnabled(false)
+                    .parallelToolCalls(false)
                     .build();
 
             ChatClient.Builder builder = ChatClient.builder(chatModel);
@@ -224,7 +236,7 @@ public class SkillsReactAgent extends BaseAgent {
      * 保存会话结果
      */
     private void saveSessionResult(String conversationId, StringBuilder finalAnswerBuffer, StringBuilder thinkingBuffer) {
-        if (sessionService != null && currentSessionId != null && finalAnswerBuffer.length() > 0) {
+        if (sessionService != null && currentSessionId != null && !finalAnswerBuffer.isEmpty()) {
             long totalResponseTime = getTotalResponseTime();
             String toolsStr = getUsedToolsString();
             UpdateAnswerRequest request = UpdateAnswerRequest.builder()
@@ -316,7 +328,7 @@ public class SkillsReactAgent extends BaseAgent {
         List<AssistantMessage.ToolCall> tc = gen.getOutput().getToolCalls();
 
         // 一旦发现 tool_call，立即进入 TOOL_CALL 模式
-        if (tc != null && !tc.isEmpty()) {
+        if (!tc.isEmpty()) {
             state.mode = RoundMode.TOOL_CALL;
             for (AssistantMessage.ToolCall incoming : tc) {
                 log.debug("Raw tool_call chunk: id={}, name={}, args={}", incoming.id(), incoming.name(), incoming.arguments());

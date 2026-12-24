@@ -3,8 +3,8 @@ package com.agent.agent.file;
 
 import com.agent.agent.BaseAgent;
 import com.agent.entity.AiSession;
-import com.agent.entity.record.FileInfo;
-import com.agent.entity.record.RoundMode;
+import com.agent.entity.FileInfo;
+import com.agent.enums.RoundMode;
 import com.agent.entity.record.RoundState;
 import com.agent.entity.vo.SaveQuestionRequest;
 import com.agent.entity.vo.UpdateAnswerRequest;
@@ -32,7 +32,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.content.Media;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.util.MimeTypeUtils;
@@ -99,9 +99,10 @@ public class FileReactAgent extends BaseAgent {
 
     private void initChatClient() {
         try {
-            ToolCallingChatOptions toolOptions = ToolCallingChatOptions.builder()
+            OpenAiChatOptions toolOptions = OpenAiChatOptions.builder()
                     .toolCallbacks(tools)
                     .internalToolExecutionEnabled(false)
+                    .parallelToolCalls(false)
                     .build();
 
             ChatClient.Builder builder = ChatClient.builder(chatModel);

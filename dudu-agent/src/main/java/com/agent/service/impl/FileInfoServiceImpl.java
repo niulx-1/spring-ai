@@ -1,7 +1,7 @@
 package com.agent.service.impl;
 
 import com.agent.entity.AiFileInfo;
-import com.agent.entity.record.FileInfo;
+import com.agent.entity.FileInfo;
 import com.agent.mapper.AiFileInfoMapper;
 import com.agent.service.FileInfoService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;

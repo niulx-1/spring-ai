@@ -43,8 +43,6 @@ spring:
       port: 6379
       database: 0
       timeout: 5s
-      password:
-      username:
 
   # MyBatis-Plus 配置
   mybatis-plus:
@@ -77,10 +75,6 @@ tavily:
   api-key: tvly-4G8zR4-cJHAQAVjMRCrQjPVS4jTiZlpH7YoxvrrZfnRBwPXRe
   mcp-url: https://mcp.tavily.com/mcp/
 
-grsai:
-  nanobanana:
-    api-key: sk-ec99XXXXsqlXXXXXXXXXX # 记得改成你自己的
-
 logging:
   level:
     org:
@@ -90,7 +84,7 @@ logging:
       modelcontextprotocol:
         client: ERROR
 skills:
-  directory: C:\Users\Lenovo\.claude\skills  # 记得改成你自己的
+  directory: /Users/niulx/soft/spring-ai/dudu-agent/src/main/resources/skills
 
 multimodal:
   model: gpt-6.3-astra

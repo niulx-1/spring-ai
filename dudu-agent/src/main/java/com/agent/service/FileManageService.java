@@ -1,6 +1,6 @@
 package com.agent.service;
 
-import com.agent.entity.record.FileInfo;
+import com.agent.entity.FileInfo;
 import com.agent.service.impl.FileInfoServiceImpl;
 import com.agent.splitter.OverlapParagraphTextSplitter;
 import jakarta.annotation.PostConstruct;

@@ -1,4 +1,4 @@
-package com.agent.entity.record;
+package com.agent.enums;
 
 import lombok.Getter;
 

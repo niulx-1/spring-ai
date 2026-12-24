@@ -930,13 +930,13 @@ public class PlanExecuteAgent extends BaseAgent {
             }
 
             // 收集搜索结果到 allReferences
-            if (result.getSearchResults() != null && !result.getSearchResults().isEmpty()) {
+            if (result.searchResults() != null && !result.searchResults().isEmpty()) {
                 synchronized (allReferences) {
-                    allReferences.addAll(result.getSearchResults());
+                    allReferences.addAll(result.searchResults());
                 }
             }
 
-            String answer = result.getAnswer();
+            String answer = result.answer();
             emit(sink, hasSentFinal, "执行结果: " + answer + "\n\n", "thinking", thinkingBuffer);
             return new TaskResult(task.id(), true, answer, null);
         } catch (Exception e) {

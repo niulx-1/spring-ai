@@ -4,7 +4,7 @@ package com.agent.agent.websearch;
 import com.agent.agent.BaseAgent;
 import com.agent.entity.AiSession;
 import com.agent.entity.record.AgentState;
-import com.agent.entity.record.RoundMode;
+import com.agent.enums.RoundMode;
 import com.agent.entity.record.RoundState;
 import com.agent.entity.record.SearchResult;
 import com.agent.entity.vo.SaveQuestionRequest;
@@ -30,7 +30,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.util.CollectionUtils;
 import reactor.core.Disposable;
@@ -91,7 +91,8 @@ public class WebSearchReactAgent extends BaseAgent {
 
     private void initChatClient() {
         try {
-            ToolCallingChatOptions toolOptions = ToolCallingChatOptions.builder().toolCallbacks(tools).internalToolExecutionEnabled(false).build();
+            OpenAiChatOptions toolOptions = OpenAiChatOptions.builder().toolCallbacks(tools).internalToolExecutionEnabled(false)
+                    .parallelToolCalls(false).build();
 
             ChatClient.Builder builder = ChatClient.builder(chatModel);
             if (!CollectionUtils.isEmpty(advisors)) {
@@ -440,37 +441,42 @@ public class WebSearchReactAgent extends BaseAgent {
         AtomicInteger completedCount = new AtomicInteger(0);
         int totalToolCalls = toolCalls.size();
 
-        // 保证顺序一致性
-        Map<String, ToolResponseMessage.ToolResponse> responseMap = new ConcurrentHashMap<>();
+        // 按工具调用位置保存结果，不依赖模型可能缺失的 tool call id
+        Map<Integer, ToolResponseMessage.ToolResponse> responseMap = new ConcurrentHashMap<>();
 
-        for (AssistantMessage.ToolCall tc : toolCalls) {
+        for (int toolIndex = 0; toolIndex < toolCalls.size(); toolIndex++) {
+            final int responseIndex = toolIndex;
+            final AssistantMessage.ToolCall tc = toolCalls.get(toolIndex);
             Schedulers.boundedElastic().schedule(() -> {
+                String responseId = toolCallId(tc, responseIndex);
+                String toolName = StringUtils.defaultString(tc.name());
+                String argsJson = StringUtils.defaultIfBlank(tc.arguments(), "{}");
+
                 if (hasSentFinalResult.get()) {
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName,
+                            "{ \"error\": \"请求已结束\" }"));
                     completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
                     return;
-                }
-
-                String toolName = tc.name();
-                String argsJson = tc.arguments();
-
-                ToolCallback callback = findTool(toolName);
-                if (callback == null) {
-                    // 工具未找到时，也放入 responseMap
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(tc.id(), toolName, "{ \"error\": \"工具未找到：" + toolName + "\" }"));
-                    completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
-                    return;
-                }
-                if (toolName.contains("search")) {
-                    JSONObject args = JSON.parseObject(argsJson);
-                    String query = (String) args.get("query");
-                    // 发送 thinking 消息，表示正在搜索相关信息
-                    String queryThink = StringUtils.isNotBlank(query) ? "🔍 正在搜索信息: " + query + "\n" : "🔍 正在搜索相关信息\n";
-                    sink.tryEmitNext(createThinkingResponse(queryThink));
                 }
 
                 try {
+                    ToolCallback callback = findTool(toolName);
+                    if (callback == null) {
+                        responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName,
+                                "{ \"error\": \"工具未找到：" + toolName + "\" }"));
+                        return;
+                    }
+
+                    if (toolName.contains("search")) {
+                        JSONObject args = JSON.parseObject(argsJson);
+                        String query = args == null ? null : args.getString("query");
+                        // 发送 thinking 消息，表示正在搜索相关信息
+                        String queryThink = StringUtils.isNotBlank(query) ? "🔍 正在搜索信息: " + query + "\n" : "🔍 正在搜索相关信息\n";
+                        sink.tryEmitNext(createThinkingResponse(queryThink));
+                    }
+
                     Object result = callback.call(argsJson);
-                    String resultStr = result.toString();
+                    String resultStr = result == null ? "" : result.toString();
 
                     // 记录使用的工具
                     recordUsedTool(toolName);
@@ -480,30 +486,34 @@ public class WebSearchReactAgent extends BaseAgent {
                         parseSearchResult(resultStr, agentState);
                     }
 
-                    // 将结果放入 responseMap，key 为 toolCall.id()
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(tc.id(), toolName, resultStr));
-                } catch (Exception ex) {
-                    // 工具执行失败时，也放入 responseMap
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(tc.id(), toolName, "{ \"error\": \"工具执行失败：" + ex.getMessage() + "\" }"));
-                } finally {
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName, resultStr));
+                }
+                catch (Exception ex) {
+                    log.warn("工具执行失败: tool={}, error={}", toolName, ex.getMessage());
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName,
+                            "{ \"error\": \"工具执行失败：" + escapeJson(ex.getMessage()) + "\" }"));
+                }
+                finally {
                     completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
                 }
             });
         }
     }
 
-    private void completeToolCall(AtomicInteger completedCount, int total, Map<String, ToolResponseMessage.ToolResponse> responseMap, List<AssistantMessage.ToolCall> originalToolCalls, List<Message> messages, Runnable onComplete) {
+    private void completeToolCall(AtomicInteger completedCount, int total, Map<Integer, ToolResponseMessage.ToolResponse> responseMap, List<AssistantMessage.ToolCall> originalToolCalls, List<Message> messages, Runnable onComplete) {
         int current = completedCount.incrementAndGet();
         if (current >= total) {
             // 按原始 toolCalls 的顺序重组结果
             List<ToolResponseMessage.ToolResponse> sortedResponses = new ArrayList<>();
-            for (AssistantMessage.ToolCall tc : originalToolCalls) {
-                ToolResponseMessage.ToolResponse response = responseMap.get(tc.id());
+            for (int index = 0; index < originalToolCalls.size(); index++) {
+                AssistantMessage.ToolCall tc = originalToolCalls.get(index);
+                ToolResponseMessage.ToolResponse response = responseMap.get(index);
                 if (response != null) {
                     sortedResponses.add(response);
-                } else {
-                    // 如果某个工具调用没有响应，添加一个错误响应
-                    sortedResponses.add(new ToolResponseMessage.ToolResponse(tc.id(), tc.name(), "{ \"error\": \"工具响应丢失\" }"));
+                }
+                else {
+                    sortedResponses.add(new ToolResponseMessage.ToolResponse(toolCallId(tc, index),
+                            StringUtils.defaultString(tc.name()), "{ \"error\": \"工具响应丢失\" }"));
                 }
             }
 
@@ -512,6 +522,17 @@ public class WebSearchReactAgent extends BaseAgent {
 
             onComplete.run();
         }
+    }
+
+    private String toolCallId(AssistantMessage.ToolCall toolCall, int index) {
+        return StringUtils.defaultIfBlank(toolCall.id(), "tool-call-" + index);
+    }
+
+    private String escapeJson(String value) {
+        if (value == null) {
+            return "未知错误";
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n");
     }
 
     private void parseSearchResult(String resultJson, AgentState state) {

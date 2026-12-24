@@ -1,5 +1,6 @@
 package com.agent.entity.record;
 
+import com.agent.enums.RoundMode;
 import lombok.Data;
 import org.springframework.ai.chat.messages.AssistantMessage;
 
