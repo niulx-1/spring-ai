@@ -46,10 +46,11 @@
         <qwen.version>2.18.2</qwen.version>
         <common.version>3.18.0</common.version>
         <guava.version>26.0-jre</guava.version>
-        <api.key>****</api.key>
+        <api.key>***</api.key>
         <base.url>https://routers.opays.ai/api/v0/llm/</base.url>
-        <api.model>glm-5.4</api.model>
+        <api.model>gpt-6.3-astra</api.model>
         <embeddings.model>jina-embeddings-v3</embeddings.model>
+        <multimodal.model>gpt-6.3-astra</multimodal.model>
     </properties>
     <dependencies>
 
