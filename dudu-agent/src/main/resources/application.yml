@@ -72,7 +72,7 @@ embeddings:
 
 # Tavily 搜索引擎配置
 tavily:
-  api-key: tvly-4G8zR4-cJHAQAVjMRCrQjPVS4jTiZlpH7YoxvrrZfnRBwPXRe
+  api-key: tvly-18nzd5-kaSkUbvjbhmSuUzkizCvfs3oGAsJfKyYgjwmUTNGjo
   mcp-url: https://mcp.tavily.com/mcp/
 
 logging:
@@ -87,5 +87,11 @@ skills:
   directory: /Users/niulx/soft/spring-ai/dudu-agent/src/main/resources/skills
 
 multimodal:
-  model: gpt-6.3-astra
+  model: gemini-2.5-flash-image
+  endpoint: https://routers.opays.ai/api/v0/llm/chat/completions
+
+# PPT 渲染使用 Python 3。项目虚拟环境包含 render_ppt.py 所需依赖。
+# 需要使用系统 Python 时可改为 python3 或 /opt/homebrew/bin/python3。
+ppt:
+  python-command: /Users/niulx/soft/spring-ai/dudu-agent/.venv/bin/python
 

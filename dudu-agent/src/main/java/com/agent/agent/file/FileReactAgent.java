@@ -560,52 +560,57 @@ public class FileReactAgent extends BaseAgent {
         AtomicInteger completedCount = new AtomicInteger(0);
         int totalToolCalls = toolCalls.size();
 
-        // 保证顺序一致性
-        Map<String, ToolResponseMessage.ToolResponse> responseMap = new ConcurrentHashMap<>();
+        // 按工具调用位置保存结果，不依赖模型可能缺失的 tool call id
+        Map<Integer, ToolResponseMessage.ToolResponse> responseMap = new ConcurrentHashMap<>();
 
-        for (AssistantMessage.ToolCall tc : toolCalls) {
+        for (int toolIndex = 0; toolIndex < toolCalls.size(); toolIndex++) {
+            final int responseIndex = toolIndex;
+            final AssistantMessage.ToolCall tc = toolCalls.get(toolIndex);
             Schedulers.boundedElastic().schedule(() -> {
-                if (hasSentFinalResult.get()) {
-                    completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
-                    return;
-                }
-
-                String toolName = tc.name();
+                String responseId = toolCallId(tc, responseIndex);
+                String toolName = Objects.toString(tc.name(), "");
                 String argsJson = tc.arguments();
-
-                ToolCallback callback = findTool(toolName);
-                if (callback == null) {
-                    // 工具未找到时，也放入 responseMap
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(
-                            tc.id(), toolName, "{ \"error\": \"工具未找到：" + toolName + "\" }"));
-                    completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
-                    return;
-                }
-
-                // 如果是 loadContent 工具，解析参数并发送 thinking 消息
-                if (toolName.contains("loadContent")) {
-                    JSONObject args = JSON.parseObject(argsJson);
-                    String question = (String) args.get("question");
-                    // 发送 thinking 消息，表示正在加载文件内容
-                    String loadThink = "📂 正在检索文件内容，请稍等...";
-                    sink.tryEmitNext(createThinkingResponse(loadThink));
+                if (!StringUtils.hasText(argsJson)) {
+                    argsJson = "{}";
                 }
 
                 try {
+                    if (hasSentFinalResult.get()) {
+                        responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName,
+                                "{ \"error\": \"请求已结束\" }"));
+                        return;
+                    }
+
+                    ToolCallback callback = findTool(toolName);
+                    if (callback == null) {
+                        responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName,
+                                "{ \"error\": \"工具未找到：" + escapeJson(toolName) + "\" }"));
+                        return;
+                    }
+
+                    // 如果是 loadContent 工具，解析参数并发送 thinking 消息
+                    if (toolName.contains("loadContent")) {
+                        JSONObject args = JSON.parseObject(argsJson);
+                        String question = args == null ? null : args.getString("question");
+                        // 发送 thinking 消息，表示正在加载文件内容
+                        String loadThink = "📂 正在检索文件内容，请稍等...";
+                        sink.tryEmitNext(createThinkingResponse(loadThink));
+                    }
+
                     Object result = callback.call(argsJson);
-                    String resultStr = result.toString();
+                    String resultStr = Objects.toString(result, "");
 
                     // 记录使用的工具
                     recordUsedTool(toolName);
 
-                    // 将结果放入 responseMap，key 为 toolCall.id()
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(
-                            tc.id(), toolName, resultStr));
-                } catch (Exception ex) {
-                    // 工具执行失败时，也放入 responseMap
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(
-                            tc.id(), toolName, "{ \"error\": \"工具执行失败：" + ex.getMessage() + "\" }"));
-                } finally {
+                    // 将结果放入 responseMap
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName, resultStr));
+                }
+                catch (Exception ex) {
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(responseId, toolName,
+                            "{ \"error\": \"工具执行失败：" + escapeJson(ex.getMessage()) + "\" }"));
+                }
+                finally {
                     completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
                 }
             });
@@ -613,7 +618,7 @@ public class FileReactAgent extends BaseAgent {
     }
 
     private void completeToolCall(AtomicInteger completedCount, int total,
-                                  Map<String, ToolResponseMessage.ToolResponse> responseMap,
+                                  Map<Integer, ToolResponseMessage.ToolResponse> responseMap,
                                   List<AssistantMessage.ToolCall> originalToolCalls,
                                   List<Message> messages,
                                   Runnable onComplete) {
@@ -621,11 +626,16 @@ public class FileReactAgent extends BaseAgent {
         if (current >= total) {
             // 按原始 toolCalls 的顺序重组结果
             List<ToolResponseMessage.ToolResponse> sortedResponses = new ArrayList<>();
-            for (AssistantMessage.ToolCall tc : originalToolCalls) {
-                ToolResponseMessage.ToolResponse response = responseMap.get(tc.id());
-                // 如果某个工具调用没有响应，添加一个错误响应
-                sortedResponses.add(Objects.requireNonNullElseGet(response, () -> new ToolResponseMessage.ToolResponse(
-                        tc.id(), tc.name(), "{ \"error\": \"工具响应丢失\" }")));
+            for (int index = 0; index < originalToolCalls.size(); index++) {
+                AssistantMessage.ToolCall tc = originalToolCalls.get(index);
+                ToolResponseMessage.ToolResponse response = responseMap.get(index);
+                if (response != null) {
+                    sortedResponses.add(response);
+                }
+                else {
+                    sortedResponses.add(new ToolResponseMessage.ToolResponse(toolCallId(tc, index),
+                            Objects.toString(tc.name(), ""), "{ \"error\": \"工具响应丢失\" }"));
+                }
             }
 
             // 一次性添加所有工具响应（按原始顺序）
@@ -637,11 +647,25 @@ public class FileReactAgent extends BaseAgent {
         }
     }
 
+    private String toolCallId(AssistantMessage.ToolCall toolCall, int index) {
+        return StringUtils.hasText(toolCall.id()) ? toolCall.id() : "tool-call-" + index;
+    }
+
+    private String escapeJson(String value) {
+        if (value == null) {
+            return "未知错误";
+        }
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n");
+    }
+
     private void addErrorToolResponse(List<Message> messages, AssistantMessage.ToolCall toolCall, String errMsg) {
         ToolResponseMessage.ToolResponse tr = new ToolResponseMessage.ToolResponse(
-                toolCall.id(),
-                toolCall.name(),
-                "{ \"error\": \"" + errMsg + "\" }"
+                toolCallId(toolCall, 0),
+                Objects.toString(toolCall.name(), ""),
+                "{ \"error\": \"" + escapeJson(errMsg) + "\" }"
         );
 
         messages.add(ToolResponseMessage.builder()

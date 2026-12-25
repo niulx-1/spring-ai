@@ -34,7 +34,7 @@ public class RenderStrategy implements PptStateStrategy {
                     log.error("PPT渲染异常", err);
                     // 失败时不回退状态，只更新错误信息，转到 FAILED
                     context.getPptInstService().updateError(inst.getId(),
-                            "PPT渲染失败: " + err.getMessage(), PptInstStatus.RENDER);
+                            PptFailureMessages.from("PPT渲染", err), PptInstStatus.RENDER);
                     // 转到 FAILED 策略
                     PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
                 })

@@ -8,6 +8,7 @@ import com.agent.prompts.PptBuilderPrompts;
 import com.agent.utils.ThinkTagParser;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.Disposable;
+import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Schedulers;
 
@@ -34,21 +35,18 @@ public class SearchStrategy implements PptStateStrategy {
                 .tools(context.getToolCallbacks())
                 .build();
 
-        // 流式输出搜索过程
-        StringBuilder searchResultBuffer = new StringBuilder();
-
-        Disposable disposable = agent.stream(searchPrompt)
-                .doOnNext(chunk -> {
-                    searchResultBuffer.append(chunk);
-                    sink.tryEmitNext(context.createThinkingResponse(chunk));
-                })
-                .doOnComplete(() -> {
-                    log.info("信息收集完成，结果长度: {}", searchResultBuffer.length());
-                    String searchResult = searchResultBuffer.toString();
+        // 搜索工具调用使用非流式模式。Spring AI 1.1.2 的流式聚合器只支持单个 ToolCall，
+        // 而模型或网关可能在同一消息中返回多个搜索调用。SimpleReactAgent.call 会顺序执行它们。
+        Disposable disposable = Mono.fromCallable(() -> agent.call(searchPrompt))
+                .subscribeOn(Schedulers.boundedElastic())
+                .doOnSuccess(result -> {
+                    String searchResult = result == null ? "" : result;
+                    log.info("信息收集完成，结果长度: {}", searchResult.length());
                     // 去除think标签
                     searchResult = ThinkTagParser.stripThinkTags(searchResult);
                     // 过滤掉工具调用标记等非内容部分
                     searchResult = cleanSearchResult(searchResult);
+                    sink.tryEmitNext(context.createThinkingResponse(searchResult));
                     context.getPptInstService().updateSearchInfo(inst.getId(), searchResult, TARGET_STATUS);
                     sink.tryEmitNext(context.createThinkingResponse("\n✅相关信息收集完成，开始选择模板\n"));
                     context.continueStateMachine(inst, sink, query, thinkingBuffer);
@@ -57,11 +55,10 @@ public class SearchStrategy implements PptStateStrategy {
                     log.error("信息收集异常", err);
                     // 失败时不回退状态，只更新错误信息，转到 FAILED
                     context.getPptInstService().updateError(inst.getId(),
-                            "信息收集失败: " + err.getMessage(), PptInstStatus.SEARCH);
+                            PptFailureMessages.from("信息收集", err), PptInstStatus.SEARCH);
                     // 转到 FAILED 策略
                     PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
                 })
-                .subscribeOn(Schedulers.boundedElastic())
                 .subscribe();
 
         // 保存 disposable 到任务管理器，用于停止任务

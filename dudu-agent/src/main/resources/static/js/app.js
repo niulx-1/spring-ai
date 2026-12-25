@@ -508,7 +508,7 @@ createApp({
             } else if (data.type === STREAM_TYPES.ERROR) {
                 aiMsg.timeline.push({
                     type: 'error',
-                    message: data.message || '未知错误',
+                    message: data.message || data.content || '未知错误',
                     detail: data.detail || '',
                     code: data.code || ''
                 });

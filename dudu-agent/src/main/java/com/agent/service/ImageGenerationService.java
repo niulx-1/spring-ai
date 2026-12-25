@@ -24,6 +24,9 @@ public class ImageGenerationService {
     @Value("${spring.ai.openai.base-url:}")
     private String baseUrl;
 
+    @Value("${multimodal.endpoint:}")
+    private String imageEndpoint;
+
     @Value("${multimodal.model:}")
     private String multimodalModel;
 
@@ -36,68 +39,44 @@ public class ImageGenerationService {
             Map<String, Object> requestBody = new HashMap<>();
             requestBody.put("model", multimodalModel);
 
-            // input 使用 messages 格式
-            Map<String, Object> textContent = new HashMap<>();
-            textContent.put("text", prompt);
-
             Map<String, Object> userMessage = new HashMap<>();
             userMessage.put("role", "user");
-            userMessage.put("content", new Object[]{textContent});
+            userMessage.put("content", prompt);
 
-            Map<String, Object> input = new HashMap<>();
-            input.put("messages", new Object[]{userMessage});
-            requestBody.put("input", input);
+            requestBody.put(
+                    "messages",
+                    new Object[]{userMessage}
+            );
 
-            Map<String, Object> parameters = new HashMap<>();
-            parameters.put("negative_prompt", "低分辨率，低画质，肢体畸形，手指畸形，画面过饱和，蜡像感，人脸无细节，过度光滑，画面具有AI感。构图混乱。文字模糊，扭曲。");
-            parameters.put("prompt_extend", true);
-            parameters.put("watermark", false);
-            parameters.put("size", "1664*928");
-            requestBody.put("parameters", parameters);
+            requestBody.put("max_tokens", 1);
+
+            String body = JSON.toJSONString(requestBody);
 
             // 创建HTTP请求
-            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl))
-                    .timeout(Duration.ofMinutes(1));
-
-            // 添加请求头
-            requestBuilder.header("Content-Type", "application/json");
-            requestBuilder.header("Authorization", "Bearer " + apiKey);
-
-            // 添加请求体
-            String bodyStr = JSON.toJSONString(requestBody);
-            requestBuilder.POST(HttpRequest.BodyPublishers.ofString(bodyStr));
-
-            HttpRequest request = requestBuilder.build();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(imageEndpoint))
+                    .timeout(Duration.ofMinutes(2))
+                    .header("Authorization", "Bearer " + apiKey)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
 
             // 发送请求
-            HttpResponse<String> response = HTTP_CLIENT.send(request,
-                    HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = HTTP_CLIENT.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
 
             if (response.statusCode() == 200) {
                 JSONObject jsonResponse = JSON.parseObject(response.body());
-                log.info("Qwen图像生成响应: {}", jsonResponse);
+                log.info("图像生成响应: {}", jsonResponse);
 
-                // 从响应中直接获取图片URL
-                JSONObject output = jsonResponse.getJSONObject("output");
-                if (output != null && output.containsKey("choices")) {
-                    com.alibaba.fastjson2.JSONArray choices = output.getJSONArray("choices");
-                    if (choices != null && choices.size() > 0) {
-                        JSONObject choice = choices.getJSONObject(0);
-                        JSONObject message = choice.getJSONObject("message");
-                        if (message != null && message.containsKey("content")) {
-                            com.alibaba.fastjson2.JSONArray contents = message.getJSONArray("content");
-                            if (contents != null && !contents.isEmpty()) {
-                                JSONObject content = contents.getJSONObject(0);
-                                if (content.containsKey("image")) {
-                                    String imageUrl = content.getString("image");
-                                    log.info("图像生成成功，URL: {}", imageUrl);
-                                    return imageUrl;
-                                }
-                            }
-                        }
-                    }
+                String imageUrl = extractImageUrl(jsonResponse);
+                if (imageUrl != null) {
+                    log.info("图像生成成功，结果类型: {}", imageUrl.startsWith("data:") ? "base64" : "url");
+                    return imageUrl;
                 }
+                log.error("图像生成响应中没有图片数据: {}", response.body());
             } else {
                 log.error("HTTP请求失败，状态码: {}, 响应: {}", response.statusCode(), response.body());
             }
@@ -108,7 +87,28 @@ public class ImageGenerationService {
     }
 
 
+    private String extractImageUrl(JSONObject response) {
+        com.alibaba.fastjson2.JSONArray choices = response.getJSONArray("choices");
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        JSONObject message = choices.getJSONObject(0).getJSONObject("message");
+        if (message == null) {
+            return null;
+        }
+        com.alibaba.fastjson2.JSONArray images = message.getJSONArray("images");
+        if (images == null || images.isEmpty()) {
+            return null;
+        }
+        JSONObject image = images.getJSONObject(0);
+        JSONObject imageUrl = image == null ? null : image.getJSONObject("image_url");
+        return imageUrl == null ? null : imageUrl.getString("url");
+    }
+
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
+            .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
+
+
 }

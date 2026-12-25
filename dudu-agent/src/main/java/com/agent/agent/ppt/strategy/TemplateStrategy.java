@@ -72,7 +72,7 @@ public class TemplateStrategy implements PptStateStrategy {
             log.error("模板选择异常", e);
             // 失败时不回退状态，只更新错误信息，转到 FAILED
             context.getPptInstService().updateError(inst.getId(),
-                    "模板选择失败: " + e.getMessage(), PptInstStatus.TEMPLATE);
+                    PptFailureMessages.from("模板选择", e), PptInstStatus.TEMPLATE);
             // 转到 FAILED 策略
             PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
         }

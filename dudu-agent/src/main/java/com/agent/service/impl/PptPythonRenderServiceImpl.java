@@ -7,6 +7,7 @@ import com.agent.service.AiPptTemplateService;
 import com.agent.service.MinioService;
 import com.agent.service.PptPythonRenderService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
@@ -19,6 +20,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +33,9 @@ public class PptPythonRenderServiceImpl implements PptPythonRenderService {
 
     private final AiPptTemplateService templateService;
     private final MinioService minioService;
+
+    @Value("${ppt.python-command:}")
+    private String configuredPythonCommand;
 
     public PptPythonRenderServiceImpl(AiPptTemplateService templateService, MinioService minioService) {
         this.templateService = templateService;
@@ -64,7 +69,7 @@ public class PptPythonRenderServiceImpl implements PptPythonRenderService {
 
         // ---------- 构建命令 ----------
         List<String> command = List.of(
-                "python",
+                resolvePythonCommand(),
                 pythonScriptPath,
                 "--template", templateFilePath,
                 "--output", outputFilePath
@@ -175,7 +180,43 @@ public class PptPythonRenderServiceImpl implements PptPythonRenderService {
      * 获取Python脚本路径
      */
     private String getPythonScriptPath() {
-        return "D:\\LLMentor\\LLMentor\\agent\\dodo-agent\\src\\main\\resources\\python\\render_ppt.py";
+        return "/Users/niulx/soft/spring-ai/dudu-agent/src/main/resources/python/render_ppt.py";
+    }
+
+    /**
+     * 解析 Python 解释器。IDE 启动的 Java 进程经常没有继承终端中的 PATH，
+     * 因此除了命令名，还检查 macOS Homebrew 和常见系统路径。
+     */
+    private String resolvePythonCommand() {
+        List<String> candidates = new ArrayList<>();
+        String configured = configuredPythonCommand == null ? "" : configuredPythonCommand.trim();
+        if (!configured.isBlank() && configured.contains(File.separator)) {
+            candidates.add(configured);
+        }
+        if (configured.isBlank() || "python3".equals(configured)) {
+            candidates.add("/opt/homebrew/bin/python3");
+            candidates.add("/usr/local/bin/python3");
+            candidates.add("/usr/bin/python3");
+        }
+        if (!configured.isBlank() && !configured.contains(File.separator)) {
+            candidates.add(configured);
+        }
+        candidates.add("python3");
+        candidates.add("python");
+
+        for (String candidate : candidates) {
+            if (!candidate.contains(File.separator)) {
+                // 让 ProcessBuilder 使用当前进程 PATH 解析命令名。
+                return candidate;
+            }
+            Path path = Paths.get(candidate);
+            if (Files.isRegularFile(path) && Files.isExecutable(path)) {
+                return path.toAbsolutePath().toString();
+            }
+        }
+
+        throw new IllegalStateException(
+                "未找到 Python 解释器，请安装 Python 3，或配置 ppt.python-command");
     }
 
     /**

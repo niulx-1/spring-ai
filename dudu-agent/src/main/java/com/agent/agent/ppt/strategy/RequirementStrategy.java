@@ -83,7 +83,7 @@ public class RequirementStrategy implements PptStateStrategy {
                     log.error("需求分析异常", err);
                     // 失败时不回退状态，只更新错误信息，转到 FAILED
                     context.getPptInstService().updateError(inst.getId(),
-                            "需求分析失败: " + err.getMessage(), PptInstStatus.REQUIREMENT);
+                            PptFailureMessages.from("需求分析", err), PptInstStatus.REQUIREMENT);
                     // 转到 FAILED 策略
                     PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
                 })

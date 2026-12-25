@@ -4,14 +4,9 @@ package com.agent.agent.ppt.strategy;
 import com.agent.entity.AiPptInst;
 import com.agent.entity.vo.UpdateAnswerRequest;
 import com.agent.enums.PptInstStatus;
-import com.agent.prompts.PptBuilderPrompts;
-import com.agent.utils.ThinkTagParser;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.util.StringUtils;
-import reactor.core.Disposable;
 import reactor.core.publisher.Sinks;
-import reactor.core.scheduler.Schedulers;
 
 /**
  * 失败状态策略
@@ -29,51 +24,14 @@ public class FailedStrategy implements PptStateStrategy {
         // 获取错误信息
         String errorMsg = inst.getErrorMsg();
 
-        // 生成失败说明
-        String prompt;
-        if (StringUtils.hasText(thinkingBuffer)) {
-            String question = """
-                    # 上一轮遇到的问题：
-                    %s
-                    
-                    # 本轮遇到的问题
-                    %s
-                    """.formatted(errorMsg, thinkingBuffer);
-
-            prompt = PptBuilderPrompts.getFailurePrompt(question);
-        } else {
-            prompt = PptBuilderPrompts.getFailurePrompt("PPT生成过程中遇到未知错误");
-        }
-
-        StringBuilder responseBuffer = new StringBuilder();
-
-        Disposable disposable = context.getChatClient().prompt()
-                .messages(new UserMessage(prompt))
-                .stream()
-                .content()
-                .doOnNext(chunk -> {
-                    responseBuffer.append(chunk);
-                    sink.tryEmitNext(context.createTextResponse(chunk));
-                })
-                .doOnComplete(() -> {
-                    log.info("失败说明输出完成: {}", responseBuffer);
-                    saveResultToSession(context, inst,
-                            ThinkTagParser.stripThinkTags(responseBuffer.toString()),
-                            thinkingBuffer);
-                    sink.tryEmitComplete();
-                })
-                .doOnError(err -> {
-                    log.error("输出失败说明异常", err);
-                    String fallbackMsg = StringUtils.hasText(errorMsg) ? errorMsg : "PPT生成失败，请重试";
-                    sink.tryEmitNext(context.createTextResponse(fallbackMsg));
-                    saveResultToSession(context, inst, fallbackMsg, thinkingBuffer);
-                    sink.tryEmitComplete();
-                })
-                .subscribeOn(Schedulers.boundedElastic())
-                .subscribe();
-
-        // 保存 disposable 到任务管理器，用于停止任务
-        context.setDisposable(inst.getConversationId(), disposable);
+        // 上游模型已失败时，不再调用模型生成失败说明，避免把一次故障放大成第二次模型请求。
+        String fallbackMsg = StringUtils.hasText(errorMsg)
+                ? PptFailureMessages.sanitize(errorMsg)
+                : "PPT生成失败，请重试";
+        sink.tryEmitNext(context.createErrorResponse("PPT_GENERATION_FAILED", fallbackMsg, ""));
+        sink.tryEmitNext(context.createTextResponse(fallbackMsg));
+        saveResultToSession(context, inst, fallbackMsg, thinkingBuffer);
+        sink.tryEmitComplete();
     }
 
     @Override

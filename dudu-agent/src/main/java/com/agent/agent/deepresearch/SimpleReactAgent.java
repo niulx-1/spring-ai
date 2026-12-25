@@ -210,7 +210,7 @@ public class SimpleReactAgent {
                     .getToolCalls()
                     .forEach(toolCall -> {
                         String toolName = toolCall.name();
-                        String argsJson = toolCall.arguments();
+                        String argsJson = safeArguments(toolCall.arguments());
 
                         ToolCallback callback = findTool(toolName);
                         if (callback == null) {
@@ -220,8 +220,9 @@ public class SimpleReactAgent {
 
                         Object result;
                         try {
-                            result = callback.call(argsJson);
-                            ToolResponseMessage.ToolResponse tr = new ToolResponseMessage.ToolResponse(toolCall.id(), toolName, result.toString());
+                            result = callback.call(safeArguments(argsJson));
+                            ToolResponseMessage.ToolResponse tr = new ToolResponseMessage.ToolResponse(
+                                    safeToolCallId(toolCall, 0), safeToolName(toolName), Objects.toString(result, ""));
 
                             messages.add(ToolResponseMessage.builder().responses(List.of(tr)).build());
                         } catch (Exception ex) {
@@ -474,29 +475,32 @@ public class SimpleReactAgent {
         int totalToolCalls = toolCalls.size();
 
         // 保证顺序一致性
-        Map<String, ToolResponseMessage.ToolResponse> responseMap = new ConcurrentHashMap<>();
+        Map<Integer, ToolResponseMessage.ToolResponse> responseMap = new ConcurrentHashMap<>();
 
-        for (AssistantMessage.ToolCall tc : toolCalls) {
+        for (int toolIndex = 0; toolIndex < toolCalls.size(); toolIndex++) {
+            final int responseIndex = toolIndex;
+            AssistantMessage.ToolCall tc = toolCalls.get(toolIndex);
             Schedulers.boundedElastic().schedule(() -> {
                 if (hasSentFinalResult.get()) {
                     completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
                     return;
                 }
 
-                String toolName = tc.name();
-                String argsJson = tc.arguments();
+                String toolName = safeToolName(tc.name());
+                String argsJson = safeArguments(tc.arguments());
+                String responseId = safeToolCallId(tc, responseIndex);
 
                 ToolCallback callback = findTool(toolName);
                 if (callback == null) {
                     // 工具未找到时，也放入 responseMap
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(
-                            tc.id(), toolName, "{ \"error\": \"工具未找到：" + toolName + "\" }"));
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(
+                            responseId, toolName, "{ \"error\": \"工具未找到：" + escapeJson(toolName) + "\" }"));
                     completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
                     return;
                 }
 
                 try {
-                    Object result = callback.call(argsJson);
+                    Object result = callback.call(safeArguments(argsJson));
                     String resultStr = Objects.toString(result, "");
 
                     // 解析搜索结果（如果是 tavily search）
@@ -505,12 +509,13 @@ public class SimpleReactAgent {
                     }
 
                     // 将结果放入 responseMap，key 为 toolCall.id()
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(
-                            tc.id(), toolName, resultStr));
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(
+                            responseId, toolName, resultStr));
                 } catch (Exception ex) {
                     // 工具执行失败时，也放入 responseMap
-                    responseMap.put(tc.id(), new ToolResponseMessage.ToolResponse(
-                            tc.id(), toolName, "{ \"error\": \"工具执行失败：" + ex.getMessage() + "\" }"));
+                    responseMap.put(responseIndex, new ToolResponseMessage.ToolResponse(
+                            responseId, toolName, "{ \"error\": \"工具执行失败："
+                            + escapeJson(ex.getMessage()) + "\" }"));
                 } finally {
                     completeToolCall(completedCount, totalToolCalls, responseMap, toolCalls, messages, onComplete);
                 }
@@ -519,7 +524,7 @@ public class SimpleReactAgent {
     }
 
     private void completeToolCall(AtomicInteger completedCount, int total,
-                                  Map<String, ToolResponseMessage.ToolResponse> responseMap,
+                                  Map<Integer, ToolResponseMessage.ToolResponse> responseMap,
                                   List<AssistantMessage.ToolCall> originalToolCalls,
                                   List<Message> messages,
                                   Runnable onComplete) {
@@ -527,14 +532,15 @@ public class SimpleReactAgent {
         if (current >= total) {
             // 按原始 toolCalls 的顺序重组结果
             List<ToolResponseMessage.ToolResponse> sortedResponses = new ArrayList<>();
-            for (AssistantMessage.ToolCall tc : originalToolCalls) {
-                ToolResponseMessage.ToolResponse response = responseMap.get(tc.id());
+            for (int index = 0; index < originalToolCalls.size(); index++) {
+                AssistantMessage.ToolCall tc = originalToolCalls.get(index);
+                ToolResponseMessage.ToolResponse response = responseMap.get(index);
                 if (response != null) {
                     sortedResponses.add(response);
                 } else {
                     // 如果某个工具调用没有响应，添加一个错误响应
                     sortedResponses.add(new ToolResponseMessage.ToolResponse(
-                            tc.id(), tc.name(), "{ \"error\": \"工具响应丢失\" }"));
+                        safeToolCallId(tc, index), safeToolName(tc.name()), "{ \"error\": \"工具响应丢失\" }"));
                 }
             }
 
@@ -549,9 +555,9 @@ public class SimpleReactAgent {
 
     private void addErrorToolResponse(List<Message> messages, AssistantMessage.ToolCall toolCall, String errMsg) {
         ToolResponseMessage.ToolResponse tr = new ToolResponseMessage.ToolResponse(
-                toolCall.id(),
-                toolCall.name(),
-                "{ \"error\": \"" + errMsg + "\" }"
+                safeToolCallId(toolCall, 0),
+                safeToolName(toolCall.name()),
+                "{ \"error\": \"" + escapeJson(errMsg) + "\" }"
         );
 
         messages.add(ToolResponseMessage.builder()
@@ -561,9 +567,36 @@ public class SimpleReactAgent {
 
     private ToolCallback findTool(String name) {
         return tools.stream()
-                .filter(t -> t.getToolDefinition().name().equals(name))
+                .filter(Objects::nonNull)
+                .filter(t -> t.getToolDefinition() != null
+                        && t.getToolDefinition().name().equals(name))
                 .findFirst()
                 .orElse(null);
+    }
+
+    private String safeArguments(String arguments) {
+        return arguments == null || arguments.isBlank() ? "{}" : arguments;
+    }
+
+    private String safeToolName(String name) {
+        return name == null || name.isBlank() ? "unknown_tool" : name;
+    }
+
+    private String safeToolCallId(AssistantMessage.ToolCall toolCall, int index) {
+        if (toolCall != null && toolCall.id() != null && !toolCall.id().isBlank()) {
+            return toolCall.id();
+        }
+        return "tool-call-" + index;
+    }
+
+    private String escapeJson(String value) {
+        if (value == null) {
+            return "未知错误";
+        }
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n");
     }
 
     /**
@@ -718,7 +751,7 @@ public class SimpleReactAgent {
                 }
 
                 try {
-                    Object result = callback.call(argsJson);
+                    Object result = callback.call(safeArguments(argsJson));
                     String resultStr = Objects.toString(result, "");
 
                     // 解析搜索结果
@@ -727,7 +760,7 @@ public class SimpleReactAgent {
                     }
 
                     ToolResponseMessage.ToolResponse tr = new ToolResponseMessage.ToolResponse(
-                            toolCall.id(), toolName, resultStr);
+                            safeToolCallId(toolCall, 0), safeToolName(toolName), resultStr);
                     messages.add(ToolResponseMessage.builder()
                             .responses(List.of(tr))
                             .build());

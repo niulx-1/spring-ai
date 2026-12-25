@@ -66,7 +66,7 @@ public class OutlineStrategy implements PptStateStrategy {
                     log.error("大纲生成异常", err);
                     // 失败时不回退状态，只更新错误信息，转到 FAILED
                     context.getPptInstService().updateError(inst.getId(),
-                            "大纲生成失败: " + err.getMessage(), PptInstStatus.OUTLINE);
+                            PptFailureMessages.from("大纲生成", err), PptInstStatus.OUTLINE);
                     // 转到 FAILED 策略
                     PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
                 })

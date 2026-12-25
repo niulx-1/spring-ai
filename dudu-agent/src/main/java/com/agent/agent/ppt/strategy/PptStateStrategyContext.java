@@ -1,6 +1,7 @@
 package com.agent.agent.ppt.strategy;
 
 import com.agent.entity.AiPptInst;
+import com.agent.entity.event.AgentStreamEvent;
 import com.agent.service.AgentTaskManager;
 import com.agent.service.AiPptInstService;
 import com.agent.service.AiPptTemplateService;
@@ -126,6 +127,10 @@ public class PptStateStrategyContext {
      */
     public String createThinkingResponse(String content) {
         return createJsonResponse(content, "thinking");
+    }
+
+    public String createErrorResponse(String code, String message, String detail) {
+        return new AgentStreamEvent.Error(code, message, detail).toJSON();
     }
 
     /**

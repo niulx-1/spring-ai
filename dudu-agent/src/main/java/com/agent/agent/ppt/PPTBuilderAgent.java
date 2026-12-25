@@ -261,6 +261,17 @@ public class PPTBuilderAgent extends BaseAgent {
 
         PptInstStatus status = PptInstStatus.fromCode(inst.getStatus());
 
+        // Schema 阶段失败后以 FAILED 终止当前任务。用户明确继续或重试时，恢复到 Schema 阶段重跑。
+        if (status == PptInstStatus.FAILED
+                && inst.getErrorMsg() != null
+                && inst.getErrorMsg().startsWith("Schema生成失败:")) {
+            log.info("恢复 Schema 阶段重试: conversationId={}, instId={}", conversationId, inst.getId());
+            pptInstService.updateError(inst.getId(), "", PptInstStatus.SCHEMA);
+            inst.setErrorMsg("");
+            inst.setStatus(PptInstStatus.SCHEMA.getCode());
+            status = PptInstStatus.SCHEMA;
+        }
+
         // 如果已经是SUCCESS状态，询问用户是否要修改
         if (status == PptInstStatus.SUCCESS) {
             sink.tryEmitNext(createThinkingResponse("当前PPT已经成功生成，如果您要修改，请说明具体修改需求。\n"));

@@ -20,6 +20,7 @@ import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Schedulers;
 
 import java.net.URI;
+import java.net.http.HttpClient.Redirect;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -47,6 +48,8 @@ public class SchemaStrategy implements PptStateStrategy {
         String outline = inst.getOutline();
 
         String prompt = PptBuilderPrompts.getSchemaGenerationPrompt(templateSchema, outline);
+        log.info("Schema请求长度: templateSchema={} chars, outline={} chars, prompt={} chars",
+                lengthOf(templateSchema), lengthOf(outline), prompt.length());
 
         BeanOutputConverter<PptSchema> converter = new BeanOutputConverter<>(new ParameterizedTypeReference<>() {
         });
@@ -69,11 +72,7 @@ public class SchemaStrategy implements PptStateStrategy {
                 })
                 .doOnError(err -> {
                     log.error("Schema生成异常", err);
-                    // 失败时不回退状态，只更新错误信息，转到 FAILED
-                    context.getPptInstService().updateError(inst.getId(),
-                            "Schema生成失败: " + err.getMessage(), PptInstStatus.SCHEMA);
-                    // 转到 FAILED 策略
-                    PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
+                    fail(inst, sink, query, thinkingBuffer, context, err);
                 })
                 .subscribeOn(Schedulers.boundedElastic())
                 .subscribe();
@@ -118,17 +117,26 @@ public class SchemaStrategy implements PptStateStrategy {
                 })
                 .doOnError(err -> {
                     log.error("Schema生成异常", err);
-                    // 失败时不回退状态，只更新错误信息，转到 FAILED
-                    context.getPptInstService().updateError(inst.getId(),
-                            "Schema生成失败: " + err.getMessage(), PptInstStatus.SCHEMA);
-                    // 转到 FAILED 策略
-                    PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
+                    fail(inst, sink, query, thinkingBuffer, context, err);
                 })
                 .subscribeOn(Schedulers.boundedElastic())
                 .subscribe();
 
         // 保存 disposable 到任务管理器，用于停止任务
         context.setDisposable(inst.getConversationId(), disposable);
+    }
+
+    private void fail(AiPptInst inst, Sinks.Many<String> sink, String query,
+                      StringBuilder thinkingBuffer, PptStateStrategyContext context, Throwable err) {
+        String message = PptFailureMessages.from("Schema生成", err);
+        inst.setErrorMsg(message);
+        inst.setStatus(PptInstStatus.FAILED.getCode());
+        context.getPptInstService().updateError(inst.getId(), message, PptInstStatus.FAILED);
+        PptStateStrategyFactory.getInstance().executeFailedState(inst, sink, query, thinkingBuffer, context);
+    }
+
+    private int lengthOf(String value) {
+        return value == null ? 0 : value.length();
     }
 
     @Override
@@ -232,8 +240,20 @@ public class SchemaStrategy implements PptStateStrategy {
      * 从URL下载图片
      */
     private byte[] downloadImageFromUrl(String imageUrl) throws Exception {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            throw new IllegalArgumentException("图片生成接口未返回图片地址");
+        }
+        if (imageUrl.startsWith("data:")) {
+            int comma = imageUrl.indexOf(',');
+            if (comma < 0) {
+                throw new IllegalArgumentException("图片Base64数据格式无效");
+            }
+            return java.util.Base64.getDecoder().decode(imageUrl.substring(comma + 1));
+        }
+
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(30))
+                .followRedirects(Redirect.NORMAL)
                 .build();
 
         HttpRequest request = HttpRequest.newBuilder()

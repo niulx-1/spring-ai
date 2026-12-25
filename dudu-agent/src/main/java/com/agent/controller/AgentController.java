@@ -65,13 +65,13 @@ public class AgentController implements InitializingBean {
     /**
      * Tavily 搜索引擎 API Key
      */
-    @Value("${tavily.api-key}")
+    @Value("${tavily.api-key:}")
     private String tavilyApiKey;
 
     /**
      * Tavily MCP URL
      */
-    @Value("${tavily.mcp-url}")
+    @Value("${tavily.mcp-url:}")
     private String tavilyMcpUrl;
 
     /**

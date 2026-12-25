@@ -68,12 +68,14 @@ public class PptStateStrategyFactory {
             }
 
             // 检查是否有错误信息，如果有则说明是断点重连
+            PptInstStatus currentStatus = PptInstStatus.fromCode(inst.getStatus());
             if (StringUtils.isNotEmpty(inst.getErrorMsg())
-                    && PptInstStatus.fromCode(inst.getStatus()) != PptInstStatus.SUCCESS) {
+                    && currentStatus != PptInstStatus.SUCCESS
+                    && currentStatus != PptInstStatus.FAILED) {
                 log.info("检测到断点重连: status={}, errorMsg={}",
-                        PptInstStatus.fromCode(inst.getStatus()), inst.getErrorMsg());
+                        currentStatus, inst.getErrorMsg());
                 // 清空错误信息，允许继续执行
-                context.getPptInstService().updateError(inst.getId(), "", PptInstStatus.fromCode(inst.getStatus()));
+                context.getPptInstService().updateError(inst.getId(), "", currentStatus);
             }
 
             PptInstStatus status = PptInstStatus.fromCode(inst.getStatus());
